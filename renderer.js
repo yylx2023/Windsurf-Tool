@@ -104,6 +104,17 @@ async function refreshAllData() {
 // 引入 Electron shell 模块（全局使用）
 const { shell } = require('electron');
 
+// 渲染进程状态标志（独立于主进程，用于渲染进程内的状态管理）
+let isForceUpdateActive = false;       // 强制更新状态
+let isMaintenanceModeActive = false;   // 维护模式状态
+let isApiUnavailable = false;          // API不可用状态
+let isQuitting = false;                // 退出状态标志
+
+// 版本检查相关变量
+let lastVersionCheckTime = 0;          // 上次版本检查时间
+let versionUpdateInfo = null;          // 当前版本更新信息
+const versionCheckCooldown = 30000;    // 版本检查冷却时间（30秒）
+
 /**
  * 原赞助弹窗已移除
  */

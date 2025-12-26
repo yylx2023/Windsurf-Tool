@@ -414,20 +414,25 @@ const obfuscateConfig = {
   transformObjectKeys: false,
   unicodeEscapeSequence: false,
   reservedNames: [
-    'require', 'module', 'exports', '__dirname', '__filename',
-    'window', 'document', 'console', 'process', 'global', 'Buffer',
-    'setTimeout', 'setInterval', 'clearTimeout', 'clearInterval',
-    'Promise', 'async', 'await', 'Error', 'JSON', 'Object', 'Array',
-    'String', 'Number', 'Boolean', 'Function', 'Symbol', 'Map', 'Set',
-    'AccountManager', 'AccountQuery', 'switchToAccount', 'lucide',
-    'AutoBindCard', 'ipcRenderer', 'showCenterMessage', 'electron',
-    'app', 'BrowserWindow', 'ipcMain', 'shell', 'dialog', 'Menu',
-    'log', 'warn', 'error', 'info', 'debug',
+    // Node.js 内置对象（正则表达式格式）
+    '^require$', '^module$', '^exports$', '^__dirname$', '^__filename$',
+    '^window$', '^document$', '^console$', '^process$', '^global$', '^Buffer$',
+    '^setTimeout$', '^setInterval$', '^clearTimeout$', '^clearInterval$',
+    '^Promise$', '^async$', '^await$', '^Error$', '^JSON$', '^Object$', '^Array$',
+    '^String$', '^Number$', '^Boolean$', '^Function$', '^Symbol$', '^Map$', '^Set$',
+    // 应用特定对象
+    '^AccountManager$', '^AccountQuery$', '^switchToAccount$', '^lucide$',
+    '^AutoBindCard$', '^ipcRenderer$', '^showCenterMessage$', '^electron$',
+    '^app$', '^BrowserWindow$', '^ipcMain$', '^shell$', '^dialog$', '^Menu$',
+    '^log$', '^warn$', '^error$', '^info$', '^debug$',
+    // 主进程状态变量（必须保护）
+    '^isForceUpdateActive$', '^isMaintenanceModeActive$', '^isApiUnavailable$',
+    '^mainWindow$', '^currentRegistrationBot$', '^batchTokenCancelled$',
     // Puppeteer 相关方法
-    'page', 'browser', 'puppeteer', 'launch', 'newPage', 'goto', 'click',
-    'type', 'waitForSelector', 'waitForTimeout', 'waitForNavigation',
-    'evaluate', 'evaluateHandle', 'focus', 'select', 'close', 'screenshot',
-    'frames', 'mainFrame', 'content', 'setViewport', 'cookies', 'setCookie', 'deleteCookie'
+    '^page$', '^browser$', '^puppeteer$', '^launch$', '^newPage$', '^goto$', '^click$',
+    '^type$', '^waitForSelector$', '^waitForTimeout$', '^waitForNavigation$',
+    '^evaluate$', '^evaluateHandle$', '^focus$', '^select$', '^close$', '^screenshot$',
+    '^frames$', '^mainFrame$', '^content$', '^setViewport$', '^cookies$', '^setCookie$', '^deleteCookie$'
   ],
   reservedStrings: ['console', 'ipcRenderer', 'lucide', 'electron']
 };

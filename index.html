@@ -385,6 +385,73 @@
       gap: 10px;
     }
 
+    /* 批量删除操作栏 */
+    .batch-delete-bar {
+      flex-shrink: 0;
+      background: linear-gradient(to right, #fff5f5, #ffffff);
+      border-bottom: 1px solid #fecaca;
+      padding: 8px 20px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+    }
+    .batch-delete-info {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+    }
+    .batch-select-all {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      cursor: pointer;
+      font-size: 13px;
+      color: #374151;
+    }
+    .batch-select-all input[type="checkbox"] {
+      width: 16px;
+      height: 16px;
+      cursor: pointer;
+      accent-color: #ef4444;
+    }
+    .batch-count {
+      font-size: 13px;
+      color: #6b7280;
+    }
+    .batch-count strong {
+      color: #ef4444;
+      font-weight: 600;
+    }
+    .batch-delete-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    /* 批量选择模式下的复选框 */
+    .batch-checkbox {
+      width: 16px;
+      height: 16px;
+      cursor: pointer;
+      accent-color: #ef4444;
+      margin-right: 8px;
+    }
+    .account-item.batch-mode {
+      cursor: pointer;
+    }
+    .account-item.batch-mode:hover {
+      background: #fef2f2;
+    }
+    .account-item.batch-mode.selected {
+      background: #fee2e2;
+    }
+
+    /* 批量模式下隐藏操作按钮列 */
+    .batch-mode-active .acc-col-actions {
+      display: none;
+    }
+
     /* 工具栏输入框 */
     .toolbar-input-group {
       display: flex;
@@ -2993,9 +3060,33 @@
             <button class="compact-btn compact-btn-ghost icon-only-btn" onclick="refreshAllData()" title="刷新所有数据">
               <i data-lucide="refresh-cw" style="width: 16px; height: 16px;"></i>
             </button>
-            
+
+            <!-- 批量删除按钮 -->
+            <button class="compact-btn compact-btn-ghost icon-only-btn" onclick="AccountManager.toggleBatchDeleteMode()" id="batchDeleteBtn" title="批量删除账号">
+              <i data-lucide="check-square" style="width: 16px; height: 16px;"></i>
+            </button>
+
             <button class="compact-btn compact-btn-danger icon-only-btn" onclick="deleteAllAccounts()" title="删除所有账号">
               <i data-lucide="trash-2" style="width: 16px; height: 16px;"></i>
+            </button>
+          </div>
+        </div>
+
+        <!-- 批量删除操作栏（隐藏，批量模式时显示） -->
+        <div id="batchDeleteBar" class="batch-delete-bar" style="display: none;">
+          <div class="batch-delete-info">
+            <label class="batch-select-all">
+              <input type="checkbox" id="batchSelectAll" onchange="AccountManager.toggleSelectAll(this.checked)">
+              <span>全选</span>
+            </label>
+            <span class="batch-count">已选择 <strong id="batchSelectedCount">0</strong> 个账号</span>
+          </div>
+          <div class="batch-delete-actions">
+            <button class="compact-btn compact-btn-danger" onclick="AccountManager.confirmBatchDelete()" id="confirmBatchDeleteBtn" disabled>
+              <i data-lucide="trash-2" style="width: 14px; height: 14px;"></i> 删除选中
+            </button>
+            <button class="compact-btn compact-btn-ghost" onclick="AccountManager.cancelBatchDeleteMode()">
+              取消
             </button>
           </div>
         </div>

@@ -58,6 +58,11 @@ let mainWindow;
 // 当前批量注册的机器人实例，用于支持跨平台取消
 let currentRegistrationBot = null;
 
+// 强制更新/维护模式/API不可用状态标志
+let isForceUpdateActive = false;
+let isMaintenanceModeActive = false;
+let isApiUnavailable = false;
+
 // 应用名称 - 必须设置为 'Windsurf' 以使用相同的 Keychain 密钥
 app.setName('Windsurf');
 
@@ -985,6 +990,54 @@ ipcMain.handle('delete-all-accounts', async () => {
         return { success: true };
       } catch (error) {
         console.error('写入账号文件失败:', error);
+        return { success: false, error: `删除失败: ${error.message}` };
+      }
+    } catch (error) {
+      console.error('创建账号目录失败:', error);
+      return { success: false, error: `删除失败: ${error.message}` };
+    }
+  });
+});
+
+// 批量删除账号 - 跨平台兼容（使用文件锁）
+ipcMain.handle('delete-accounts-batch', async (event, accountIds) => {
+  if (!isOperationAllowed('delete-accounts-batch')) {
+    return { success: false, error: '当前状态下无法执行此操作' };
+  }
+
+  if (!Array.isArray(accountIds) || accountIds.length === 0) {
+    return { success: false, error: '请选择要删除的账号' };
+  }
+
+  return await accountsFileLock.acquire(async () => {
+    try {
+      const accountsFilePath = path.normalize(ACCOUNTS_FILE);
+      const accountsDir = path.dirname(accountsFilePath);
+
+      await fs.mkdir(accountsDir, { recursive: true });
+
+      try {
+        const data = await fs.readFile(accountsFilePath, 'utf-8');
+        let accounts = JSON.parse(data);
+
+        if (!Array.isArray(accounts)) {
+          return { success: false, error: '账号文件格式错误' };
+        }
+
+        const originalCount = accounts.length;
+        const idsToDelete = new Set(accountIds);
+
+        // 过滤掉要删除的账号
+        accounts = accounts.filter(acc => !idsToDelete.has(acc.id));
+
+        const deletedCount = originalCount - accounts.length;
+
+        await fs.writeFile(accountsFilePath, JSON.stringify(accounts, null, 2), { encoding: 'utf-8' });
+        console.log(`批量删除完成: 删除 ${deletedCount} 个账号 (剩余: ${accounts.length})`);
+
+        return { success: true, deletedCount, remainingCount: accounts.length };
+      } catch (error) {
+        console.error('读取账号文件失败:', error);
         return { success: false, error: `删除失败: ${error.message}` };
       }
     } catch (error) {

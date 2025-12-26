@@ -1987,6 +1987,295 @@ const AccountManager = {
     if (typeof lucide !== 'undefined') {
       lucide.createIcons();
     }
+  },
+
+  // ==================== 批量删除功能 ====================
+
+  // 批量删除模式状态
+  batchDeleteMode: false,
+  selectedAccountIds: new Set(),
+
+  /**
+   * 切换批量删除模式
+   */
+  toggleBatchDeleteMode() {
+    this.batchDeleteMode = !this.batchDeleteMode;
+
+    if (this.batchDeleteMode) {
+      this.enterBatchDeleteMode();
+    } else {
+      this.exitBatchDeleteMode();
+    }
+  },
+
+  /**
+   * 进入批量删除模式
+   */
+  enterBatchDeleteMode() {
+    this.batchDeleteMode = true;
+    this.selectedAccountIds.clear();
+
+    // 显示批量删除操作栏
+    const batchBar = document.getElementById('batchDeleteBar');
+    if (batchBar) batchBar.style.display = 'flex';
+
+    // 更新按钮状态
+    const batchBtn = document.getElementById('batchDeleteBtn');
+    if (batchBtn) {
+      batchBtn.classList.add('active');
+      batchBtn.title = '退出批量删除模式';
+    }
+
+    // 给账号列表添加批量模式样式
+    const listEl = document.getElementById('accountsList');
+    if (listEl) listEl.classList.add('batch-mode-active');
+
+    // 重新渲染账号列表，添加复选框
+    this.renderBatchModeList();
+
+    this.updateBatchDeleteUI();
+  },
+
+  /**
+   * 退出批量删除模式
+   */
+  exitBatchDeleteMode() {
+    this.batchDeleteMode = false;
+    this.selectedAccountIds.clear();
+
+    // 隐藏批量删除操作栏
+    const batchBar = document.getElementById('batchDeleteBar');
+    if (batchBar) batchBar.style.display = 'none';
+
+    // 更新按钮状态
+    const batchBtn = document.getElementById('batchDeleteBtn');
+    if (batchBtn) {
+      batchBtn.classList.remove('active');
+      batchBtn.title = '批量删除账号';
+    }
+
+    // 移除批量模式样式
+    const listEl = document.getElementById('accountsList');
+    if (listEl) listEl.classList.remove('batch-mode-active');
+
+    // 重置全选复选框
+    const selectAllCheckbox = document.getElementById('batchSelectAll');
+    if (selectAllCheckbox) selectAllCheckbox.checked = false;
+
+    // 重新加载正常的账号列表
+    this.loadAccounts();
+  },
+
+  /**
+   * 取消批量删除模式
+   */
+  cancelBatchDeleteMode() {
+    this.exitBatchDeleteMode();
+  },
+
+  /**
+   * 渲染批量模式列表（添加复选框）
+   */
+  async renderBatchModeList() {
+    const result = await window.ipcRenderer.invoke('get-accounts');
+    const accounts = result.success ? (result.accounts || []) : [];
+    const validAccounts = accounts.filter(acc => acc && acc.email);
+
+    const listEl = document.getElementById('accountsList');
+    if (!listEl) return;
+
+    // 表头（带全选复选框）
+    let html = `
+      <div class="account-item header">
+        <div class="acc-col acc-col-checkbox" style="width: 40px; text-align: center;">
+          <input type="checkbox" id="headerSelectAll" class="batch-checkbox" onchange="AccountManager.toggleSelectAll(this.checked)">
+        </div>
+        <div class="acc-col acc-col-index">ID</div>
+        <div class="acc-col acc-col-email">邮箱</div>
+        <div class="acc-col acc-col-type">类型</div>
+        <div class="acc-col acc-col-credits">积分</div>
+        <div class="acc-col acc-col-expiry">到期时间</div>
+        <div class="acc-col acc-col-status">Token</div>
+      </div>
+    `;
+
+    // 按类型分组
+    const typeGroups = { 'Pro': [], 'Enterprise': [], 'Teams': [], 'Trial': [], 'Free': [], 'Other': [] };
+    const groupConfig = {
+      'Pro': { color: '#34c759', label: 'Pro 账号' },
+      'Enterprise': { color: '#007aff', label: 'Enterprise' },
+      'Teams': { color: '#5856d6', label: 'Teams' },
+      'Trial': { color: '#ff9500', label: 'Trial' },
+      'Free': { color: '#8e8e93', label: 'Free' },
+      'Other': { color: '#999999', label: '其他' }
+    };
+
+    validAccounts.forEach(acc => {
+      const type = (acc.type || '').toLowerCase().trim();
+      if (!type || type === '-') typeGroups['Other'].push(acc);
+      else if (type.includes('pro')) typeGroups['Pro'].push(acc);
+      else if (type.includes('enterprise')) typeGroups['Enterprise'].push(acc);
+      else if (type.includes('team')) typeGroups['Teams'].push(acc);
+      else if (type.includes('trial')) typeGroups['Trial'].push(acc);
+      else if (type.includes('free')) typeGroups['Free'].push(acc);
+      else typeGroups['Other'].push(acc);
+    });
+
+    let globalIndex = 1;
+    const groupOrder = ['Pro', 'Enterprise', 'Teams', 'Trial', 'Free', 'Other'];
+
+    groupOrder.forEach(groupName => {
+      const accs = typeGroups[groupName];
+      if (accs.length > 0) {
+        const config = groupConfig[groupName];
+        html += `
+          <div class="account-group-header" style="grid-column: 1 / -1; display: flex; align-items: center; gap: 6px; padding: 6px 12px; background: linear-gradient(to right, ${config.color}15, transparent); border-left: 3px solid ${config.color}; font-size: 13px; font-weight: 500; color: ${config.color};">
+            <span>${config.label}</span>
+            <span style="font-weight: 400; color: #8e8e93; font-size: 12px;">(${accs.length})</span>
+          </div>
+        `;
+        accs.forEach(acc => {
+          const isSelected = this.selectedAccountIds.has(acc.id);
+          const tokenStatus = acc.apiKey && acc.refreshToken ? { text: 'Token 正常', color: '#34c759' }
+            : acc.apiKey ? { text: 'Token 不完整', color: '#ff9500' }
+            : { text: '未获取 Token', color: '#999999' };
+
+          // 计算到期时间
+          let expiryText = '-';
+          if (acc.expiresAt) {
+            const expiry = new Date(acc.expiresAt);
+            if (!isNaN(expiry.getTime())) {
+              expiryText = expiry.toLocaleDateString('zh-CN', { year: 'numeric', month: '2-digit', day: '2-digit' });
+            }
+          }
+
+          html += `
+            <div class="account-item batch-mode ${isSelected ? 'selected' : ''}" data-id="${acc.id}" onclick="AccountManager.toggleAccountSelection('${acc.id}')">
+              <div class="acc-col acc-col-checkbox" style="width: 40px; text-align: center;">
+                <input type="checkbox" class="batch-checkbox" ${isSelected ? 'checked' : ''} onclick="event.stopPropagation(); AccountManager.toggleAccountSelection('${acc.id}')">
+              </div>
+              <div class="acc-col acc-col-index">${globalIndex++}</div>
+              <div class="acc-col acc-col-email">${acc.email || ''}</div>
+              <div class="acc-col acc-col-type">${acc.type || '-'}</div>
+              <div class="acc-col acc-col-credits">${acc.credits !== undefined ? acc.credits : '-'}</div>
+              <div class="acc-col acc-col-expiry">${expiryText}</div>
+              <div class="acc-col acc-col-status" style="color:${tokenStatus.color};">${tokenStatus.text}</div>
+            </div>
+          `;
+        });
+      }
+    });
+
+    listEl.innerHTML = html;
+
+    if (typeof lucide !== 'undefined') {
+      requestAnimationFrame(() => lucide.createIcons());
+    }
+  },
+
+  /**
+   * 切换单个账号选择状态
+   */
+  toggleAccountSelection(accountId) {
+    if (this.selectedAccountIds.has(accountId)) {
+      this.selectedAccountIds.delete(accountId);
+    } else {
+      this.selectedAccountIds.add(accountId);
+    }
+    this.updateBatchDeleteUI();
+    this.updateRowSelectionStyle(accountId);
+  },
+
+  /**
+   * 全选/取消全选
+   */
+  async toggleSelectAll(checked) {
+    const result = await window.ipcRenderer.invoke('get-accounts');
+    const accounts = result.success ? (result.accounts || []) : [];
+    const validAccounts = accounts.filter(acc => acc && acc.email);
+
+    if (checked) {
+      validAccounts.forEach(acc => this.selectedAccountIds.add(acc.id));
+    } else {
+      this.selectedAccountIds.clear();
+    }
+
+    // 同步表头和操作栏的全选复选框
+    const headerCheckbox = document.getElementById('headerSelectAll');
+    const barCheckbox = document.getElementById('batchSelectAll');
+    if (headerCheckbox) headerCheckbox.checked = checked;
+    if (barCheckbox) barCheckbox.checked = checked;
+
+    this.updateBatchDeleteUI();
+    this.renderBatchModeList();
+  },
+
+  /**
+   * 更新行选择样式
+   */
+  updateRowSelectionStyle(accountId) {
+    const row = document.querySelector(`.account-item[data-id="${accountId}"]`);
+    if (row) {
+      const isSelected = this.selectedAccountIds.has(accountId);
+      row.classList.toggle('selected', isSelected);
+      const checkbox = row.querySelector('.batch-checkbox');
+      if (checkbox) checkbox.checked = isSelected;
+    }
+  },
+
+  /**
+   * 更新批量删除UI状态
+   */
+  updateBatchDeleteUI() {
+    const count = this.selectedAccountIds.size;
+
+    // 更新计数显示
+    const countEl = document.getElementById('batchSelectedCount');
+    if (countEl) countEl.textContent = count;
+
+    // 更新删除按钮状态
+    const deleteBtn = document.getElementById('confirmBatchDeleteBtn');
+    if (deleteBtn) {
+      deleteBtn.disabled = count === 0;
+      deleteBtn.textContent = count > 0 ? `删除选中 (${count})` : '删除选中';
+    }
+  },
+
+  /**
+   * 确认批量删除
+   */
+  async confirmBatchDelete() {
+    const count = this.selectedAccountIds.size;
+    if (count === 0) {
+      showCustomAlert('请先选择要删除的账号', 'warning');
+      return;
+    }
+
+    // 确认删除
+    const confirmed = await showCustomConfirm({
+      title: '批量删除账号',
+      message: `确定要删除选中的 ${count} 个账号吗？`,
+      subMessage: '此操作无法撤销！',
+      confirmText: `删除 ${count} 个账号`,
+      type: 'danger'
+    });
+
+    if (!confirmed) return;
+
+    try {
+      const accountIds = Array.from(this.selectedAccountIds);
+      const result = await window.ipcRenderer.invoke('delete-accounts-batch', accountIds);
+
+      if (result.success) {
+        showCustomAlert(`成功删除 ${result.deletedCount} 个账号`, 'success');
+        this.exitBatchDeleteMode();
+      } else {
+        showCustomAlert('删除失败: ' + result.error, 'error');
+      }
+    } catch (error) {
+      console.error('批量删除失败:', error);
+      showCustomAlert('删除失败: ' + error.message, 'error');
+    }
   }
 };
 
